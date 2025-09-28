@@ -67,11 +67,13 @@ venv/Scripts/python.exe -c "from mcp_client import MCPClient; c = MCPClient({});
 
 ### Enhanced Capabilities
 - **Visual Browser Control**: Browser window opens and is visible during operations
+- **Official Playwright MCP Integration**: Uses complete tool specifications with ref-based targeting
 - **Smart Navigation**: Auto-corrects URLs and adds protocols automatically
 - **Dynamic Command Processing**: No hard-coded commands - fully adaptive to user intent
 - **Multi-Step Operations**: Handles complex requests like "go to google and search for python"
-- **Intelligent Tool Chaining**: Automatically sequences operations (navigate → interact → extract)
+- **Intelligent Tool Chaining**: Automatically sequences operations (navigate → snapshot → interact → extract)
 - **Error Recovery**: Retries failed operations with variations and fallback strategies
+- **Advanced Browser Features**: Screenshots, JavaScript evaluation, form handling, tab management
 
 ## Dependencies and Requirements
 

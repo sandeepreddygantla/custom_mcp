@@ -219,30 +219,56 @@ class MCPClient:
 
         tools_description = "\n".join([f"- {tool}" for tool in available_tools])
 
-        # Get detailed tool information
+        # Get detailed tool information based on official Playwright MCP specs
         browser_tools_info = """
-BROWSER TOOLS (Visual browser mode - uses ref-based element targeting):
-- browser_navigate: Navigate to URL. Params: {"url": "https://example.com"}
-- browser_snapshot: Get page text content and element refs. Params: {} (no parameters needed)
-- browser_take_screenshot: Take screenshot. Params: {"filename": "optional.png"} or {}
-- browser_click: Click element. Params: {"element": "element_type", "ref": "element_ref"}
-- browser_type: Type text. Params: {"text": "search terms", "element": "element_type", "ref": "element_ref"}
-- browser_press_key: Press keyboard key. Params: {"key": "Enter"} (no element/ref needed)
-- browser_wait_for: Wait for element. Params: {"selector": "css-selector", "timeout": 5000}
-- browser_evaluate: Run JavaScript. Params: {"script": "document.title"}
+COMPLETE PLAYWRIGHT MCP TOOLS (Visual browser with ref-based targeting):
 
-IMPORTANT REF-BASED TARGETING:
-- All click/type operations need both "element" and "ref" parameters
-- Use browser_snapshot first to get current page refs
-- Google search box is usually: {"element": "combobox", "ref": "e42"}
-- Google search button is usually: {"element": "button", "ref": "e66"}
+NAVIGATION & PAGE:
+- browser_navigate: {"url": "https://example.com"}
+- browser_snapshot: {} (returns page accessibility tree with element refs)
+- browser_take_screenshot: {"filename": "optional.png", "fullPage": true/false}
+- browser_close: {} (close current page)
 
-CORRECT SEARCH STRATEGY:
-1. Navigate to google.com
-2. Get page snapshot to find current element refs
-3. Click search box: browser_click with {"element": "combobox", "ref": "e42"}
-4. Type search terms: browser_type with {"text": "search terms", "element": "combobox", "ref": "e42"}
-5. Press Enter: browser_press_key with {"key": "Enter"}
+ELEMENT INTERACTION (requires element + ref):
+- browser_click: {"element": "human description", "ref": "eXX", "doubleClick": false}
+- browser_type: {"element": "human description", "ref": "eXX", "text": "content", "submit": false}
+- browser_hover: {"element": "human description", "ref": "eXX"}
+- browser_select_option: {"element": "dropdown", "ref": "eXX", "values": ["option1"]}
+
+KEYBOARD & MOUSE:
+- browser_press_key: {"key": "Enter"} (no element/ref needed)
+- browser_mouse_click_xy: {"element": "description", "x": 100, "y": 200}
+
+FORM HANDLING:
+- browser_fill_form: {"fields": [{"element": "field", "ref": "eXX", "text": "value"}]}
+- browser_file_upload: {"paths": ["/path/to/file.txt"]}
+
+WAITING & TIMING:
+- browser_wait_for: {"time": 3, "text": "Loading...", "textGone": "Please wait"}
+
+JAVASCRIPT & EVALUATION:
+- browser_evaluate: {"function": "() => document.title", "element": "optional", "ref": "optional"}
+
+TABS & WINDOWS:
+- browser_tabs: {"action": "list/create/close/select", "index": 0}
+
+DEBUG & INFO:
+- browser_console_messages: {} (get console logs)
+- browser_network_requests: {} (get network activity)
+
+CRITICAL REF-BASED TARGETING RULES:
+- Use browser_snapshot FIRST to get current page element refs
+- All interactions need: {"element": "human description", "ref": "exact_ref_from_snapshot"}
+- Element descriptions are human-readable (e.g., "search box", "submit button")
+- Refs are exact from snapshot (e.g., "e42", "e66")
+- For Google: search box = {"element": "search box", "ref": "e42"} (typical)
+
+OPTIMIZED SEARCH STRATEGY:
+1. browser_navigate: {"url": "https://google.com"}
+2. browser_snapshot: {} (get page refs)
+3. browser_click: {"element": "search box", "ref": "e42"}
+4. browser_type: {"element": "search box", "ref": "e42", "text": "search query", "submit": true}
+   OR separate: browser_press_key: {"key": "Enter"}
 """
 
         prompt = f"""You are an intelligent MCP agent controlling a VISUAL browser (browser window will be visible to user).
@@ -281,34 +307,35 @@ Respond with JSON:
         {{
             "step": 3,
             "tool": "browser_click",
-            "parameters": {{"element": "combobox", "ref": "e42"}},
+            "parameters": {{"element": "search box", "ref": "e42"}},
             "purpose": "Focus on search box",
             "expected_result": "Search box is focused"
         }},
         {{
             "step": 4,
             "tool": "browser_type",
-            "parameters": {{"text": "search terms here", "element": "combobox", "ref": "e42"}},
-            "purpose": "Enter search query",
-            "expected_result": "Search terms entered"
-        }},
-        {{
-            "step": 5,
-            "tool": "browser_press_key",
-            "parameters": {{"key": "Enter"}},
-            "purpose": "Submit search",
-            "expected_result": "Search results displayed"
+            "parameters": {{"element": "search box", "ref": "e42", "text": "search terms here", "submit": true}},
+            "purpose": "Enter search query and submit",
+            "expected_result": "Search submitted and results displayed"
         }}
     ],
     "success_criteria": "Search results are displayed"
 }}
 
 CRITICAL RULES:
-- ALWAYS use ref-based element targeting: {{"element": "type", "ref": "eXX"}}
-- Get page snapshot first to find current element refs
-- Google search box: {{"element": "combobox", "ref": "e42"}} (typical ref)
-- Use browser_press_key with "Enter" to submit (no ref needed)
-- Correct typos: goole.com → google.com, youtub.com → youtube.com"""
+- ALWAYS use browser_snapshot FIRST to get current page element refs
+- Element interactions require: {{"element": "human description", "ref": "exact_ref"}}
+- Use human-readable element descriptions: "search box", "submit button", "login field"
+- Use exact refs from snapshot: "e42", "e66", etc.
+- For efficiency: use browser_type with "submit": true instead of separate Enter key press
+- Always correct typos: goole.com → google.com, youtub.com → youtube.com
+- Element descriptions should be descriptive for user permission: "Google search box" not "combobox"
+
+ADVANCED FEATURES TO USE:
+- browser_type with "submit": true (auto-submits form)
+- browser_wait_for with "text" or "textGone" for dynamic content
+- browser_take_screenshot with "fullPage": true for complete page capture
+- browser_evaluate for complex JavaScript operations"""
 
         try:
             response = await self.process_with_llm(prompt)
@@ -474,7 +501,7 @@ CRITICAL RULES:
 
         for attempt in range(max_retries + 1):
             try:
-                # Validate parameters before calling tool
+                # Validate parameters before calling tool based on official Playwright MCP specs
                 if tool_name == "browser_type":
                     if not parameters.get("text"):
                         raise ValueError("browser_type requires 'text' parameter")
@@ -483,6 +510,12 @@ CRITICAL RULES:
                 elif tool_name == "browser_click":
                     if not parameters.get("element") or not parameters.get("ref"):
                         raise ValueError("browser_click requires both 'element' and 'ref' parameters")
+                elif tool_name == "browser_hover":
+                    if not parameters.get("element") or not parameters.get("ref"):
+                        raise ValueError("browser_hover requires both 'element' and 'ref' parameters")
+                elif tool_name == "browser_select_option":
+                    if not parameters.get("element") or not parameters.get("ref") or not parameters.get("values"):
+                        raise ValueError("browser_select_option requires 'element', 'ref', and 'values' parameters")
 
                 result = await self.call_tool(tool_name, parameters)
                 if attempt > 0:
